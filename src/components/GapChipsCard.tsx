@@ -1,162 +1,260 @@
 "use client";
 
+import { useState } from "react";
 import type { GapAnalysis } from "@/lib/types";
+import { KeywordHighlightView } from "./KeywordHighlightView";
+
+type FilterMode = "all" | "matched" | "missing";
+
+interface SelectedChip {
+  skill: string;
+  status: "matched" | "must-have" | "nice-to-have";
+}
 
 interface GapChipsCardProps {
   analysis: GapAnalysis;
+  jdText: string;
 }
 
-export function GapChipsCard({ analysis }: GapChipsCardProps) {
+export function GapChipsCard({ analysis, jdText }: GapChipsCardProps) {
+  const [filter, setFilter] = useState<FilterMode>("all");
+  const [selected, setSelected] = useState<SelectedChip | null>(null);
+
+  const showMatched = filter === "all" || filter === "matched";
+  const showMissing = filter === "all" || filter === "missing";
+
+  function getChipAdvice(chip: SelectedChip) {
+    if (chip.status === "matched") {
+      return {
+        why: `${chip.skill} is present in both the JD and your profile, helping pass automated ATS screening.`,
+        fix: `Keep ${chip.skill} prominent in your top project bullet with a concrete metric (latency, users, or test coverage).`,
+      };
+    }
+    if (chip.status === "must-have") {
+      return {
+        why: `${chip.skill} is listed as a core requirement for ${analysis.targetRole}. Missing must-haves are the #1 reason resumes get filtered out.`,
+        fix: `Build a focused 2-day micro-feature using ${chip.skill}, push it to GitHub, and add 1 quantified bullet to your resume.`,
+      };
+    }
+    return {
+      why: `${chip.skill} is a preferred differentiator that helps you stand out among shortlisted campus candidates.`,
+      fix: `Complete a quick hands-on tutorial or integrate ${chip.skill} into an existing project README as a bonus section.`,
+    };
+  }
+
   return (
     <section
       aria-labelledby="gap-heading"
-      className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/90"
+      className="glass-card animate-step-in p-6 shadow-sm sm:p-7"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
+          <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-violet-600 dark:text-violet-400">
+            Step 2 of 4
+          </span>
           <h2
             id="gap-heading"
-            className="text-base font-semibold text-slate-900 dark:text-slate-100"
+            className="mt-1 text-lg font-bold text-slate-900 dark:text-white"
           >
-            JD Skill Gap & ATS Keyword Check
+            Skill Gap &amp; ATS Keyword Analysis
           </h2>
           <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-            Deterministic taxonomy matching with alias normalization (e.g. JS → JavaScript)
+            Click any skill chip to inspect why it matters and how to fix it.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <span className="rounded-lg bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
-            Skill Match: {analysis.matchPercent}%
+
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="rounded-xl border border-violet-500/25 bg-violet-500/10 px-3 py-1 font-mono text-xs font-semibold text-violet-700 dark:text-violet-300">
+            Match: {analysis.matchPercent}%
           </span>
-          <span className="rounded-lg bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+          <span className="rounded-xl border border-cyan-500/25 bg-cyan-500/10 px-3 py-1 font-mono text-xs font-semibold text-cyan-700 dark:text-cyan-300">
             ATS Hit: {analysis.ats.hitRate}%
           </span>
         </div>
       </div>
 
+      {/* Filter Toggles */}
+      <div
+        className="mt-4 inline-flex rounded-xl border border-slate-200 bg-slate-100/80 p-1 dark:border-slate-800 dark:bg-slate-900/80"
+        role="group"
+        aria-label="Filter skill chips"
+      >
+        {(
+          [
+            { id: "all", label: "All" },
+            { id: "matched", label: `Matched (${analysis.matchedSkills.length})` },
+            {
+              id: "missing",
+              label: `Missing (${analysis.missingMustHaves.length + analysis.missingNiceToHaves.length})`,
+            },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setFilter(tab.id)}
+            aria-pressed={filter === tab.id}
+            className={`rounded-lg px-3 py-1 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 ${
+              filter === tab.id
+                ? "bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white"
+                : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
       {analysis.noKnownSkillsInJd && (
         <div
           role="status"
-          className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+          className="mt-4 rounded-xl border border-amber-400/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-200"
         >
-          No recognized technical skills were detected in this JD. Add specific stack terms (e.g. TypeScript, PostgreSQL, Docker) for sharper gap diagnostics.
+          No recognized technical skills were detected in this JD. Add specific stack terms (e.g. TypeScript, PostgreSQL, Docker) for sharper diagnostics.
         </div>
       )}
 
-      <div className="mt-5 grid gap-4 md:grid-cols-3">
-        <div>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-            Matched Skills ({analysis.matchedSkills.length})
-          </h3>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {analysis.matchedSkills.length > 0 ? (
-              analysis.matchedSkills.map((skill) => (
-                <span
-                  key={skill}
-                  className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-300"
-                >
-                  ✓ {skill}
-                </span>
-              ))
-            ) : (
-              <span className="text-xs text-slate-500 dark:text-slate-400">
-                None matched yet
-              </span>
-            )}
-          </div>
-        </div>
-
-        <div>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-rose-700 dark:text-rose-400">
-            Missing Must-Haves ({analysis.missingMustHaves.length})
-          </h3>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {analysis.missingMustHaves.length > 0 ? (
-              analysis.missingMustHaves.map((skill) => (
-                <span
-                  key={skill}
-                  className="inline-flex items-center rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-xs font-medium text-rose-800 dark:border-rose-800/70 dark:bg-rose-950/50 dark:text-rose-300"
-                >
-                  ✕ {skill}
-                </span>
-              ))
-            ) : (
-              <span className="text-xs text-slate-500 dark:text-slate-400">
-                No missing must-haves
-              </span>
-            )}
-          </div>
-        </div>
-
-        <div>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">
-            Missing Nice-to-Haves ({analysis.missingNiceToHaves.length})
-          </h3>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {analysis.missingNiceToHaves.length > 0 ? (
-              analysis.missingNiceToHaves.map((skill) => (
-                <span
-                  key={skill}
-                  className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-300"
-                >
-                  + {skill}
-                </span>
-              ))
-            ) : (
-              <span className="text-xs text-slate-500 dark:text-slate-400">
-                None
-              </span>
-            )}
-          </div>
-        </div>
-      </div>
-
-      <div className="mt-5 border-t border-slate-200 pt-4 dark:border-slate-800">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-          ATS Keyword Breakdown
-        </h3>
-        <div className="mt-2 grid gap-3 sm:grid-cols-2">
+      <div className="mt-5 grid gap-5 md:grid-cols-3">
+        {showMatched && (
           <div>
-            <p className="text-xs font-medium text-slate-600 dark:text-slate-400">
-              Hit Keywords ({analysis.ats.hitKeywords.length})
-            </p>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {analysis.ats.hitKeywords.length > 0 ? (
-                analysis.ats.hitKeywords.map((kw) => (
-                  <span
-                    key={kw}
-                    className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xs text-slate-800 dark:bg-slate-800 dark:text-slate-200"
-                  >
-                    {kw}
-                  </span>
-                ))
+            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+              Matched ({analysis.matchedSkills.length})
+            </h3>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {analysis.matchedSkills.length > 0 ? (
+                analysis.matchedSkills.map((skill) => {
+                  const isSelected = selected?.skill === skill;
+                  return (
+                    <button
+                      key={skill}
+                      type="button"
+                      onClick={() =>
+                        setSelected(isSelected ? null : { skill, status: "matched" })
+                      }
+                      className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 ${
+                        isSelected
+                          ? "border-emerald-500 bg-emerald-500/25 text-emerald-900 ring-2 ring-emerald-500/40 dark:text-emerald-100"
+                          : "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 hover:bg-emerald-500/20 dark:text-emerald-300"
+                      }`}
+                    >
+                      ✓ {skill}
+                    </button>
+                  );
+                })
               ) : (
-                <span className="text-xs text-slate-500">None</span>
+                <span className="text-xs text-slate-500 dark:text-slate-400">
+                  None matched yet
+                </span>
               )}
             </div>
           </div>
+        )}
 
+        {showMissing && (
           <div>
-            <p className="text-xs font-medium text-slate-600 dark:text-slate-400">
-              Missed Keywords ({analysis.ats.missedKeywords.length})
-            </p>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {analysis.ats.missedKeywords.length > 0 ? (
-                analysis.ats.missedKeywords.map((kw) => (
-                  <span
-                    key={kw}
-                    className="rounded-md border border-dashed border-rose-300 bg-rose-50/60 px-2 py-0.5 font-mono text-xs text-rose-800 dark:border-rose-800 dark:bg-rose-950/30 dark:text-rose-300"
-                  >
-                    {kw}
-                  </span>
-                ))
+            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-rose-700 dark:text-rose-400">
+              Missing Must-Have ({analysis.missingMustHaves.length})
+            </h3>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {analysis.missingMustHaves.length > 0 ? (
+                analysis.missingMustHaves.map((skill) => {
+                  const isSelected = selected?.skill === skill;
+                  return (
+                    <button
+                      key={skill}
+                      type="button"
+                      onClick={() =>
+                        setSelected(isSelected ? null : { skill, status: "must-have" })
+                      }
+                      className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-500 ${
+                        isSelected
+                          ? "border-rose-500 bg-rose-500/25 text-rose-900 ring-2 ring-rose-500/40 dark:text-rose-100"
+                          : "border-rose-500/30 bg-rose-500/10 text-rose-800 hover:bg-rose-500/20 dark:text-rose-300"
+                      }`}
+                    >
+                      ✕ {skill}
+                    </button>
+                  );
+                })
               ) : (
-                <span className="text-xs text-slate-500">None missed</span>
+                <span className="text-xs text-slate-500 dark:text-slate-400">
+                  Zero missing must-haves
+                </span>
               )}
             </div>
           </div>
-        </div>
+        )}
+
+        {showMissing && (
+          <div>
+            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+              Nice-to-Have ({analysis.missingNiceToHaves.length})
+            </h3>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {analysis.missingNiceToHaves.length > 0 ? (
+                analysis.missingNiceToHaves.map((skill) => {
+                  const isSelected = selected?.skill === skill;
+                  return (
+                    <button
+                      key={skill}
+                      type="button"
+                      onClick={() =>
+                        setSelected(isSelected ? null : { skill, status: "nice-to-have" })
+                      }
+                      className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 ${
+                        isSelected
+                          ? "border-amber-500 bg-amber-500/25 text-amber-900 ring-2 ring-amber-500/40 dark:text-amber-100"
+                          : "border-amber-500/30 bg-amber-500/10 text-amber-800 hover:bg-amber-500/20 dark:text-amber-300"
+                      }`}
+                    >
+                      + {skill}
+                    </button>
+                  );
+                })
+              ) : (
+                <span className="text-xs text-slate-500 dark:text-slate-400">None</span>
+              )}
+            </div>
+          </div>
+        )}
       </div>
+
+      {/* Selected chip detail drawer */}
+      {selected && (
+        <div
+          role="region"
+          aria-label={`Details for ${selected.skill}`}
+          className="mt-4 rounded-xl border border-violet-500/30 bg-violet-500/5 p-4 text-xs dark:bg-violet-950/25"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold text-slate-900 dark:text-white">
+              {selected.skill} —{" "}
+              <span className="capitalize text-violet-600 dark:text-violet-300">
+                {selected.status.replace("-", " ")}
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setSelected(null)}
+              className="text-[11px] font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white"
+            >
+              Close ✕
+            </button>
+          </div>
+          <p className="mt-1.5 text-slate-700 dark:text-slate-300">
+            <strong>Why it matters:</strong> {getChipAdvice(selected).why}
+          </p>
+          <p className="mt-1 text-slate-700 dark:text-slate-300">
+            <strong>Suggested fix:</strong> {getChipAdvice(selected).fix}
+          </p>
+        </div>
+      )}
+
+      <KeywordHighlightView
+        jdText={jdText}
+        hitKeywords={analysis.ats.hitKeywords}
+        missedKeywords={analysis.ats.missedKeywords}
+      />
     </section>
   );
 }

@@ -1,27 +1,28 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { analyzeJdAndResume } from "@/lib/skills/extractor";
 import { generateWeeklyPlan } from "@/lib/planner/weeklyPlan";
 import { computeReadinessScore } from "@/lib/scoring/readiness";
 import { DEMO_DATA } from "@/lib/demoData";
-import { MAX_JD_CHARS, MAX_RESUME_CHARS } from "@/lib/llm/schemas";
-import {
-  TARGET_ROLES,
-  type AnswerScoreResponse,
-  type GapAnalysis,
-  type PrepTask,
-  type SprintInterviewResponse,
-  type TargetRole,
+import type {
+  AnswerScoreResponse,
+  GapAnalysis,
+  PrepTask,
+  SprintInterviewResponse,
+  TargetRole,
 } from "@/lib/types";
-import { ReadinessGauge } from "./ReadinessGauge";
+import { HeroSection } from "./HeroSection";
+import { ProgressStepper, type PilotStep } from "./ProgressStepper";
+import { StepInputCard } from "./StepInputCard";
 import { GapChipsCard } from "./GapChipsCard";
-import { WeeklyPlanCard } from "./WeeklyPlanCard";
 import { BridgeSprintCard } from "./BridgeSprintCard";
+import { WeeklyPlanCard } from "./WeeklyPlanCard";
 import { MockPanelCard } from "./MockPanelCard";
+import { ReadinessGauge } from "./ReadinessGauge";
 import { ResponsibleAiPanel } from "./ResponsibleAiPanel";
 
-const STORAGE_KEY = "placementpilot.state.v1";
+const STORAGE_KEY = "placementpilot.state.v2";
 const THEME_KEY = "placementpilot.theme";
 
 interface PersistedState {
@@ -29,9 +30,13 @@ interface PersistedState {
   jdText: string;
   resumeText: string;
   completedTaskIds: string[];
+  checkedSprintDays: number[];
 }
 
-function categoryProgress(tasks: PrepTask[], category: PrepTask["category"]): number {
+function categoryProgress(
+  tasks: PrepTask[],
+  category: PrepTask["category"]
+): number {
   const subset = tasks.filter((t) => t.category === category);
   if (subset.length === 0) return 0;
   const done = subset.filter((t) => t.completed).length;
@@ -39,25 +44,28 @@ function categoryProgress(tasks: PrepTask[], category: PrepTask["category"]): nu
 }
 
 export function PlacementPilotApp() {
-  const [darkMode, setDarkMode] = useState(false);
+  const [darkMode, setDarkMode] = useState(true);
+  const [currentStep, setCurrentStep] = useState<PilotStep>(1);
   const [targetRole, setTargetRole] = useState<TargetRole>("Full-Stack Engineer");
   const [jdText, setJdText] = useState("");
   const [resumeText, setResumeText] = useState("");
   const [analysis, setAnalysis] = useState<GapAnalysis | null>(null);
   const [tasks, setTasks] = useState<PrepTask[]>([]);
+  const [checkedSprintDays, setCheckedSprintDays] = useState<number[]>([]);
   const [sprintData, setSprintData] = useState<SprintInterviewResponse | null>(null);
   const [loadingSprint, setLoadingSprint] = useState(false);
   const [sprintError, setSprintError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [mockScores, setMockScores] = useState<Record<string, AnswerScoreResponse>>({});
 
+  const workspaceRef = useRef<HTMLDivElement>(null);
+
   // Restore theme & saved progress from localStorage
   useEffect(() => {
     const id = window.requestAnimationFrame(() => {
       try {
         const savedTheme = localStorage.getItem(THEME_KEY);
-        const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-        const isDark = savedTheme ? savedTheme === "dark" : prefersDark;
+        const isDark = savedTheme ? savedTheme === "dark" : true;
         setDarkMode(isDark);
         document.documentElement.classList.toggle("dark", isDark);
 
@@ -81,6 +89,7 @@ export function PlacementPilotApp() {
                 completed: doneSet.has(t.id),
               }))
             );
+            setCheckedSprintDays(parsed.checkedSprintDays ?? []);
           }
         }
       } catch {
@@ -105,7 +114,8 @@ export function PlacementPilotApp() {
     role: TargetRole,
     jd: string,
     resume: string,
-    nextTasks: PrepTask[]
+    nextTasks: PrepTask[],
+    nextDays: number[]
   ) {
     try {
       const payload: PersistedState = {
@@ -113,11 +123,16 @@ export function PlacementPilotApp() {
         jdText: jd,
         resumeText: resume,
         completedTaskIds: nextTasks.filter((t) => t.completed).map((t) => t.id),
+        checkedSprintDays: nextDays,
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
       // Ignore storage errors
     }
+  }
+
+  function scrollToWorkspace() {
+    workspaceRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   async function runSimulation(
@@ -141,8 +156,11 @@ export function PlacementPilotApp() {
     const nextTasks = generateWeeklyPlan(nextAnalysis, role);
     setAnalysis(nextAnalysis);
     setTasks(nextTasks);
+    setCheckedSprintDays([]);
     setMockScores({});
-    persistState(role, trimmedJd, trimmedResume, nextTasks);
+    setCurrentStep(2);
+    persistState(role, trimmedJd, trimmedResume, nextTasks, []);
+    scrollToWorkspace();
 
     setLoadingSprint(true);
     try {
@@ -169,7 +187,7 @@ export function PlacementPilotApp() {
     }
   }
 
-  function handleLoadDemo() {
+  function handleLoadDemoAndRun() {
     setTargetRole(DEMO_DATA.targetRole);
     setJdText(DEMO_DATA.jdText);
     setResumeText(DEMO_DATA.resumeText);
@@ -180,12 +198,29 @@ export function PlacementPilotApp() {
     );
   }
 
+  function handleFillDemoOnly() {
+    setTargetRole(DEMO_DATA.targetRole);
+    setJdText(DEMO_DATA.jdText);
+    setResumeText(DEMO_DATA.resumeText);
+    setFormError(null);
+  }
+
   function handleToggleTask(taskId: string) {
     setTasks((prev) => {
       const updated = prev.map((t) =>
         t.id === taskId ? { ...t, completed: !t.completed } : t
       );
-      persistState(targetRole, jdText, resumeText, updated);
+      persistState(targetRole, jdText, resumeText, updated, checkedSprintDays);
+      return updated;
+    });
+  }
+
+  function handleToggleSprintDay(dayIndex: number) {
+    setCheckedSprintDays((prev) => {
+      const updated = prev.includes(dayIndex)
+        ? prev.filter((d) => d !== dayIndex)
+        : [...prev, dayIndex];
+      persistState(targetRole, jdText, resumeText, tasks, updated);
       return updated;
     });
   }
@@ -210,42 +245,47 @@ export function PlacementPilotApp() {
     });
   }, [analysis, tasks, mockScores]);
 
+  const firstResumeBullet = useMemo(() => {
+    const line = resumeText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .find((l) => l.startsWith("- ") || l.startsWith("• "));
+    return line ? line.replace(/^[-•]\s*/, "") : undefined;
+  }, [resumeText]);
+
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 transition-colors dark:bg-[#090d16] dark:text-slate-100">
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-[#090d16]/90">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-sm font-bold text-white shadow-sm">
+    <div className="min-h-screen bg-[var(--bg-page)] text-[var(--text-primary)] transition-colors">
+      {/* Top Navbar */}
+      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur-md dark:border-slate-800/80 dark:bg-[#060911]/85">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+          <div className="flex items-center gap-2.5">
+            <div className="gradient-bg flex h-8 w-8 items-center justify-center rounded-xl font-mono text-xs font-bold text-white shadow-sm">
               PP
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base font-bold tracking-tight text-slate-900 dark:text-white">
-                  PlacementPilot
-                </h1>
-                <span className="hidden rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 sm:inline-block dark:bg-indigo-950/60 dark:text-indigo-300">
-                  Campus Cockpit
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                JD-Gap Simulator · Bridge Sprint · Mock Technical Panel
-              </p>
-            </div>
+            <span className="text-sm font-bold tracking-tight text-slate-900 dark:text-white">
+              PlacementPilot
+            </span>
+            <span className="hidden rounded-full border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-violet-700 sm:inline-block dark:text-violet-300">
+              Campus Pilot
+            </span>
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleLoadDemo}
-              className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300 dark:hover:bg-indigo-900/60"
-            >
-              Load demo data
-            </button>
+            {analysis && (
+              <button
+                type="button"
+                onClick={() => setCurrentStep(4)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
+                Readiness: {readiness.totalScore}%
+              </button>
+            )}
             <button
               type="button"
               onClick={toggleTheme}
               aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
             >
               {darkMode ? "☀ Light" : "🌙 Dark"}
             </button>
@@ -253,154 +293,126 @@ export function PlacementPilotApp() {
         </div>
       </header>
 
-      <main id="main-content" className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6">
-        {/* Input Studio */}
-        <section
-          aria-labelledby="simulator-input-heading"
-          className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/90"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2
-                id="simulator-input-heading"
-                className="text-base font-semibold text-slate-900 dark:text-slate-100"
-              >
-                1. Configure JD-Gap Simulation
-              </h2>
-              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
-                Paste a campus drive JD and your resume/projects. Emails and phone numbers are automatically redacted before AI calls.
-              </p>
-            </div>
-            <div className="w-full sm:w-60">
-              <label
-                htmlFor="target-role"
-                className="block text-[11px] font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400"
-              >
-                Target Role
-              </label>
-              <select
-                id="target-role"
-                value={targetRole}
-                onChange={(e) => setTargetRole(e.target.value as TargetRole)}
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-              >
-                {TARGET_ROLES.map((role) => (
-                  <option key={role} value={role}>
-                    {role}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
+      <main
+        id="main-content"
+        className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8"
+      >
+        <HeroSection
+          onTryDemo={handleLoadDemoAndRun}
+          onStartOwn={() => {
+            setCurrentStep(1);
+            scrollToWorkspace();
+          }}
+        />
 
-          <div className="mt-4 grid gap-4 md:grid-cols-2">
-            <div>
-              <div className="flex items-center justify-between">
-                <label
-                  htmlFor="jd-input"
-                  className="text-xs font-semibold text-slate-800 dark:text-slate-200"
-                >
-                  Job Description (JD)
-                </label>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                  {jdText.length}/{MAX_JD_CHARS}
-                </span>
-              </div>
-              <textarea
-                id="jd-input"
-                rows={7}
-                maxLength={MAX_JD_CHARS}
-                value={jdText}
-                onChange={(e) => setJdText(e.target.value)}
-                placeholder="Paste required & nice-to-have skills from the campus drive JD..."
-                className="mt-1.5 w-full rounded-xl border border-slate-300 bg-slate-50/50 px-3.5 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
-              />
-            </div>
+        <div ref={workspaceRef} className="scroll-mt-20 space-y-5">
+          <ProgressStepper
+            currentStep={currentStep}
+            hasAnalysis={Boolean(analysis)}
+            onSelectStep={setCurrentStep}
+          />
 
-            <div>
-              <div className="flex items-center justify-between">
-                <label
-                  htmlFor="resume-input"
-                  className="text-xs font-semibold text-slate-800 dark:text-slate-200"
-                >
-                  Resume / Project List
-                </label>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                  {resumeText.length}/{MAX_RESUME_CHARS}
-                </span>
-              </div>
-              <textarea
-                id="resume-input"
-                rows={7}
-                maxLength={MAX_RESUME_CHARS}
-                value={resumeText}
-                onChange={(e) => setResumeText(e.target.value)}
-                placeholder="Paste your skills, projects, and internship bullets..."
-                className="mt-1.5 w-full rounded-xl border border-slate-300 bg-slate-50/50 px-3.5 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:bg-slate-950"
-              />
-            </div>
-          </div>
-
-          {formError && (
-            <p role="alert" className="mt-3 text-xs font-medium text-rose-600 dark:text-rose-400">
-              {formError}
-            </p>
+          {/* Step 1: Input */}
+          {currentStep === 1 && (
+            <StepInputCard
+              targetRole={targetRole}
+              jdText={jdText}
+              resumeText={resumeText}
+              formError={formError}
+              loading={loadingSprint}
+              onChangeRole={setTargetRole}
+              onChangeJd={setJdText}
+              onChangeResume={setResumeText}
+              onRun={() => void runSimulation()}
+              onLoadDemo={handleFillDemoOnly}
+            />
           )}
 
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Instant deterministic skill & ATS scan · Single cached AI call for sprint + 3 mock questions
-            </p>
-            <button
-              type="button"
-              disabled={loadingSprint}
-              onClick={() => void runSimulation()}
-              className="rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 disabled:opacity-50"
-            >
-              {loadingSprint ? "Analyzing & Generating Sprint..." : "Run JD-Gap Simulation"}
-            </button>
-          </div>
-        </section>
-
-        {analysis ? (
-          <div className="space-y-6">
-            <div className="grid gap-6 lg:grid-cols-[1fr_1.25fr]">
-              <ReadinessGauge readiness={readiness} />
-              <GapChipsCard analysis={analysis} />
+          {/* Step 2: Gap Analysis */}
+          {currentStep === 2 && analysis && (
+            <div className="space-y-4">
+              <GapChipsCard analysis={analysis} jdText={jdText} />
+              <div className="flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => setCurrentStep(1)}
+                  className="rounded-xl border border-slate-300 bg-white/80 px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  ← Edit JD / Resume
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCurrentStep(3)}
+                  className="gradient-bg rounded-xl px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:opacity-95"
+                >
+                  Next: 7-Day Sprint &amp; Weekly Plan →
+                </button>
+              </div>
             </div>
+          )}
 
-            <WeeklyPlanCard tasks={tasks} onToggleTask={handleToggleTask} />
+          {/* Step 3: Bridge Sprint + Weekly Plan */}
+          {currentStep === 3 && analysis && (
+            <div className="space-y-5">
+              <BridgeSprintCard
+                data={sprintData}
+                loading={loadingSprint}
+                error={sprintError}
+                checkedDays={checkedSprintDays}
+                onToggleDay={handleToggleSprintDay}
+                resumeSampleLine={firstResumeBullet}
+              />
+              <WeeklyPlanCard tasks={tasks} onToggleTask={handleToggleTask} />
+              <div className="flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => setCurrentStep(2)}
+                  className="rounded-xl border border-slate-300 bg-white/80 px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  ← Back to Gap Analysis
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCurrentStep(4)}
+                  className="gradient-bg rounded-xl px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:opacity-95"
+                >
+                  Next: Mock Panel &amp; Readiness →
+                </button>
+              </div>
+            </div>
+          )}
 
-            <BridgeSprintCard
-              data={sprintData}
-              loading={loadingSprint}
-              error={sprintError}
-            />
-
-            <MockPanelCard
-              questions={sprintData?.questions ?? []}
-              loadingQuestions={loadingSprint}
-              scores={mockScores}
-              onScoreSaved={(qId, score) =>
-                setMockScores((prev) => ({ ...prev, [qId]: score }))
-              }
-            />
-          </div>
-        ) : (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-white/60 p-8 text-center dark:border-slate-800 dark:bg-slate-900/40">
-            <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
-              Paste a JD and Resume above, or click{" "}
-              <button
-                type="button"
-                onClick={handleLoadDemo}
-                className="font-semibold text-indigo-600 underline underline-offset-2 hover:text-indigo-500 dark:text-indigo-400"
-              >
-                Load demo data
-              </button>{" "}
-              to see a full campus drive simulation in seconds.
-            </p>
-          </div>
-        )}
+          {/* Step 4: Mock Panel + Readiness */}
+          {currentStep === 4 && analysis && (
+            <div className="space-y-5">
+              <ReadinessGauge readiness={readiness} />
+              <MockPanelCard
+                questions={sprintData?.questions ?? []}
+                loadingQuestions={loadingSprint}
+                scores={mockScores}
+                onScoreSaved={(qId, score) =>
+                  setMockScores((prev) => ({ ...prev, [qId]: score }))
+                }
+              />
+              <div className="flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => setCurrentStep(3)}
+                  className="rounded-xl border border-slate-300 bg-white/80 px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  ← Back to Sprint &amp; Plan
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCurrentStep(1)}
+                  className="rounded-xl border border-violet-500/30 bg-violet-500/10 px-4 py-2 text-xs font-semibold text-violet-700 transition hover:bg-violet-500/20 dark:text-violet-300"
+                >
+                  Start New Simulation
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
 
         <ResponsibleAiPanel />
       </main>

@@ -1,41 +1,64 @@
 "use client";
 
+import { useState } from "react";
 import type { SprintInterviewResponse } from "@/lib/types";
 
 interface BridgeSprintCardProps {
   data: SprintInterviewResponse | null;
   loading: boolean;
   error: string | null;
+  checkedDays: number[];
+  onToggleDay: (dayIndex: number) => void;
+  resumeSampleLine?: string;
 }
 
 export function BridgeSprintCard({
   data,
   loading,
   error,
+  checkedDays,
+  onToggleDay,
+  resumeSampleLine,
 }: BridgeSprintCardProps) {
+  const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
+
+  async function handleCopy(text: string, idx: number) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedIdx(idx);
+      setTimeout(() => setCopiedIdx(null), 1600);
+    } catch {
+      // Clipboard API unavailable
+    }
+  }
+
   return (
     <section
       aria-labelledby="sprint-heading"
-      className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/90"
+      className="glass-card animate-step-in p-6 shadow-sm sm:p-7"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
+          <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-violet-600 dark:text-violet-400">
+            Step 3 of 4 • Bridge Sprint
+          </span>
           <h2
             id="sprint-heading"
-            className="text-base font-semibold text-slate-900 dark:text-slate-100"
+            className="mt-1 text-lg font-bold text-slate-900 dark:text-white"
           >
-            7-Day Bridge Sprint & Resume Rewrites
+            7-Day Bridge Sprint &amp; Bullet Upgrades
           </h2>
           <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-            One targeted micro-project + 3 ATS-aligned resume bullet rewrites for your top gap.
+            Check off each day as you build proof for your #1 missing skill.
           </p>
         </div>
+
         {data && (
           <span
-            className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+            className={`rounded-full px-3 py-1 font-mono text-[11px] font-semibold ${
               data.source === "llm"
-                ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300"
-                : "bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200"
+                ? "border border-violet-500/30 bg-violet-500/10 text-violet-700 dark:text-violet-300"
+                : "border border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-200"
             }`}
           >
             {data.source === "llm"
@@ -47,79 +70,141 @@ export function BridgeSprintCard({
         )}
       </div>
 
-      {data?.warning && (
+      {data?.source === "fallback" && (
         <div
           role="status"
-          className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+          className="mt-3 rounded-xl border border-amber-400/40 bg-amber-500/10 px-3.5 py-2.5 text-xs font-medium text-amber-900 dark:text-amber-200"
         >
-          {data.warning}
+          AI unavailable, using template — {data.warning ?? "deterministic fallback active."}
         </div>
       )}
 
       {error && (
         <div
           role="alert"
-          className="mt-3 rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-900 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200"
+          className="mt-3 rounded-xl border border-rose-400/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-800 dark:text-rose-200"
         >
           {error}
         </div>
       )}
 
       {loading && (
-        <div className="mt-4 space-y-2.5" aria-busy="true" aria-label="Generating 7-day bridge sprint">
-          <div className="h-4 w-2/3 animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
-          <div className="h-3 w-full animate-pulse rounded bg-slate-200 dark:bg-slate-800" />
-          <div className="h-24 w-full animate-pulse rounded-xl bg-slate-200 dark:bg-slate-800" />
+        <div
+          className="mt-5 space-y-3"
+          aria-busy="true"
+          aria-label="Generating 7-day bridge sprint"
+        >
+          <div className="h-16 animate-pulse rounded-xl bg-slate-200/80 dark:bg-slate-800/80" />
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="h-44 animate-pulse rounded-xl bg-slate-200/80 dark:bg-slate-800/80" />
+            <div className="h-44 animate-pulse rounded-xl bg-slate-200/80 dark:bg-slate-800/80" />
+          </div>
         </div>
       )}
 
       {!loading && data && (
-        <div className="mt-4 space-y-5">
-          <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/50 p-4 dark:border-indigo-900/60 dark:bg-indigo-950/30">
+        <div className="mt-5 space-y-6">
+          <div className="rounded-2xl border border-violet-500/30 bg-gradient-to-br from-violet-500/10 via-transparent to-cyan-500/10 p-4">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-md bg-indigo-600 px-2 py-0.5 text-[11px] font-semibold text-white">
+              <span className="gradient-bg rounded-lg px-2.5 py-0.5 font-mono text-[11px] font-semibold text-white">
                 Focus: {data.sprint.focusSkill}
               </span>
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 {data.sprint.microProjectTitle}
               </h3>
             </div>
-            <p className="mt-1.5 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
+            <p className="mt-2 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
               {data.sprint.microProjectDescription}
             </p>
           </div>
 
-          <div className="grid gap-5 md:grid-cols-2">
+          <div className="grid gap-6 lg:grid-cols-2">
+            {/* 7-Day Timeline Stepper */}
             <div>
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                7-Day Execution Plan
-              </h3>
-              <ol className="mt-2 space-y-1.5 text-xs text-slate-700 dark:text-slate-300">
-                {data.sprint.dailyPlan.map((step, idx) => (
-                  <li
-                    key={idx}
-                    className="rounded-lg bg-slate-50 px-3 py-1.5 dark:bg-slate-800/60"
-                  >
-                    {step}
-                  </li>
-                ))}
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                  7-Day Execution Timeline
+                </h3>
+                <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                  {checkedDays.length}/7 days
+                </span>
+              </div>
+              <ol className="relative mt-3 space-y-2.5 border-l border-slate-200 pl-4 dark:border-slate-800">
+                {data.sprint.dailyPlan.map((step, idx) => {
+                  const done = checkedDays.includes(idx);
+                  return (
+                    <li key={idx} className="relative">
+                      <span
+                        aria-hidden="true"
+                        className={`absolute -left-[21px] top-2.5 h-2.5 w-2.5 rounded-full border-2 ${
+                          done
+                            ? "border-emerald-500 bg-emerald-500"
+                            : "border-violet-500 bg-white dark:bg-slate-950"
+                        }`}
+                      />
+                      <label
+                        htmlFor={`sprint-day-${idx}`}
+                        className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-2.5 text-xs transition ${
+                          done
+                            ? "border-emerald-500/30 bg-emerald-500/5 text-slate-500 line-through dark:text-slate-400"
+                            : "border-slate-200/80 bg-white/60 text-slate-800 hover:border-violet-400/50 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-200"
+                        }`}
+                      >
+                        <input
+                          id={`sprint-day-${idx}`}
+                          type="checkbox"
+                          checked={done}
+                          onChange={() => onToggleDay(idx)}
+                          className="mt-0.5 h-4 w-4 rounded border-slate-300 text-violet-600 focus:ring-2 focus:ring-violet-500 dark:border-slate-700 dark:bg-slate-900"
+                        />
+                        <span className="leading-relaxed">{step}</span>
+                      </label>
+                    </li>
+                  );
+                })}
               </ol>
             </div>
 
+            {/* Before / After Resume Bullet Comparison */}
             <div>
               <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                3 Resume Bullet Rewrites
+                Before / After Resume Bullets
               </h3>
-              <ul className="mt-2 space-y-2 text-xs text-slate-700 dark:text-slate-300">
+
+              <div className="mt-3 rounded-xl border border-rose-500/25 bg-rose-500/5 p-3 text-xs">
+                <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-rose-700 dark:text-rose-400">
+                  Before (Generic)
+                </span>
+                <p className="mt-1 text-slate-700 dark:text-slate-300">
+                  {resumeSampleLine ||
+                    "Built a web app and styled the interface with CSS."}
+                </p>
+              </div>
+
+              <div className="mt-3 space-y-2.5">
                 {data.sprint.resumeBulletRewrites.map((bullet, idx) => (
-                  <li
+                  <div
                     key={idx}
-                    className="rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/50"
+                    className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 text-xs"
                   >
-                    • {bullet}
-                  </li>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                        After • Rewrite #{idx + 1}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopy(bullet, idx)}
+                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700 transition hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                      >
+                        {copiedIdx === idx ? "Copied ✓" : "Copy"}
+                      </button>
+                    </div>
+                    <p className="mt-1.5 leading-relaxed text-slate-800 dark:text-slate-200">
+                      {bullet}
+                    </p>
+                  </div>
                 ))}
-              </ul>
+              </div>
             </div>
           </div>
         </div>

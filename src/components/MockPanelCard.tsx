@@ -11,6 +11,59 @@ interface MockPanelCardProps {
   onScoreSaved: (questionId: string, score: AnswerScoreResponse) => void;
 }
 
+function ScoreRing({
+  label,
+  value,
+  stroke,
+}: {
+  label: string;
+  value: number;
+  stroke: string;
+}) {
+  const r = 18;
+  const c = 2 * Math.PI * r;
+  const offset = c - (Math.min(10, Math.max(0, value)) / 10) * c;
+
+  return (
+    <div className="flex items-center gap-2.5">
+      <div className="relative flex h-12 w-12 items-center justify-center">
+        <svg className="h-12 w-12 -rotate-90" viewBox="0 0 44 44" aria-hidden="true">
+          <circle
+            cx="22"
+            cy="22"
+            r={r}
+            fill="none"
+            strokeWidth="4"
+            className="stroke-slate-200 dark:stroke-slate-800"
+          />
+          <circle
+            cx="22"
+            cy="22"
+            r={r}
+            fill="none"
+            strokeWidth="4"
+            strokeLinecap="round"
+            strokeDasharray={c}
+            strokeDashoffset={offset}
+            className={`${stroke} transition-all duration-500`}
+          />
+        </svg>
+        <span className="absolute font-mono text-xs font-bold text-slate-900 dark:text-white">
+          {value}
+        </span>
+      </div>
+      <div>
+        <span className="block text-[11px] font-semibold text-slate-800 dark:text-slate-200">
+          {label}
+        </span>
+        <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+          out of 10
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export function MockPanelCard({
   questions,
   loadingQuestions,
@@ -66,29 +119,36 @@ export function MockPanelCard({
   return (
     <section
       aria-labelledby="mock-panel-heading"
-      className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/90"
+      className="glass-card animate-step-in p-6 shadow-sm sm:p-7"
     >
       <div>
+        <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-violet-600 dark:text-violet-400">
+          Step 4 of 4 • Mock Technical Panel
+        </span>
         <h2
           id="mock-panel-heading"
-          className="text-base font-semibold text-slate-900 dark:text-slate-100"
+          className="mt-1 text-lg font-bold text-slate-900 dark:text-white"
         >
-          Mock Technical Panelist (3 Gap Questions)
+          Live Gap-Targeted Interview
         </h2>
         <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-          Questions target only your resume-vs-JD gaps. Scored on Clarity (0–10) and Depth (0–10).
+          3 questions grounded strictly in your resume-vs-JD gaps. Scored on Clarity &amp; Depth.
         </p>
       </div>
 
       {loadingQuestions && (
-        <div className="mt-4 space-y-3" aria-busy="true" aria-label="Loading mock interview questions">
-          <div className="h-20 animate-pulse rounded-xl bg-slate-200 dark:bg-slate-800" />
-          <div className="h-20 animate-pulse rounded-xl bg-slate-200 dark:bg-slate-800" />
+        <div
+          className="mt-4 space-y-3"
+          aria-busy="true"
+          aria-label="Loading mock interview questions"
+        >
+          <div className="h-24 animate-pulse rounded-2xl bg-slate-200/80 dark:bg-slate-800/80" />
+          <div className="h-24 animate-pulse rounded-2xl bg-slate-200/80 dark:bg-slate-800/80" />
         </div>
       )}
 
       {!loadingQuestions && questions.length > 0 && (
-        <div className="mt-4 space-y-4">
+        <div className="mt-5 space-y-5">
           {questions.map((q, index) => {
             const currentAns = answers[q.id] ?? "";
             const scored = scores[q.id];
@@ -98,66 +158,111 @@ export function MockPanelCard({
             return (
               <div
                 key={q.id}
-                className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/40"
+                className="space-y-3 rounded-2xl border border-slate-200/80 bg-white/60 p-4 dark:border-slate-800 dark:bg-slate-950/50"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-indigo-700 dark:text-indigo-400">
-                    Question {index + 1} · Gap: {q.targetGap}
-                  </span>
-                  {scored && (
-                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-                      Clarity {scored.clarity}/10 · Depth {scored.depth}/10
+                {/* Interviewer Question Bubble */}
+                <div className="flex items-start gap-3">
+                  <div
+                    aria-hidden="true"
+                    className="gradient-bg flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-mono text-xs font-bold text-white"
+                  >
+                    Q{index + 1}
+                  </div>
+                  <div className="max-w-2xl rounded-2xl rounded-tl-sm border border-violet-500/20 bg-violet-500/10 px-4 py-3">
+                    <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-violet-700 dark:text-violet-300">
+                      Panelist • Probing {q.targetGap}
                     </span>
+                    <p className="mt-1 text-sm font-medium leading-relaxed text-slate-900 dark:text-slate-100">
+                      {q.question}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Candidate Answer Box */}
+                <div className="pl-0 sm:pl-11">
+                  <label htmlFor={`answer-${q.id}`} className="sr-only">
+                    Your answer to question {index + 1}
+                  </label>
+                  <textarea
+                    id={`answer-${q.id}`}
+                    rows={3}
+                    maxLength={MAX_ANSWER_CHARS}
+                    value={currentAns}
+                    onChange={(e) =>
+                      setAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
+                    }
+                    placeholder="Reply to the panelist with architecture, trade-offs, and edge cases..."
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/30 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  />
+
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                      {currentAns.length}/{MAX_ANSWER_CHARS} chars
+                    </span>
+                    <button
+                      type="button"
+                      disabled={isScoring}
+                      onClick={() => handleScore(q)}
+                      className="gradient-bg rounded-xl px-4 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:opacity-50"
+                    >
+                      {isScoring
+                        ? "Evaluating..."
+                        : scored
+                          ? "Re-score Answer"
+                          : "Submit Answer"}
+                    </button>
+                  </div>
+
+                  {/* Typing indicator while evaluating */}
+                  {isScoring && (
+                    <div
+                      className="mt-3 inline-flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-slate-100 px-3.5 py-2 dark:border-slate-800 dark:bg-slate-900"
+                      aria-live="polite"
+                    >
+                      <span className="typing-dot h-1.5 w-1.5 rounded-full bg-violet-500" />
+                      <span className="typing-dot h-1.5 w-1.5 rounded-full bg-violet-500" />
+                      <span className="typing-dot h-1.5 w-1.5 rounded-full bg-violet-500" />
+                      <span className="ml-1 text-[11px] text-slate-600 dark:text-slate-400">
+                        Panelist reviewing...
+                      </span>
+                    </div>
+                  )}
+
+                  {err && (
+                    <p
+                      role="alert"
+                      className="mt-2 text-xs text-rose-600 dark:text-rose-400"
+                    >
+                      {err}
+                    </p>
+                  )}
+
+                  {/* Animated Score Rings + Feedback Bubble */}
+                  {scored && !isScoring && (
+                    <div className="mt-3 rounded-2xl border border-slate-200 bg-white/90 p-4 dark:border-slate-800 dark:bg-slate-900/90">
+                      {scored.source === "fallback" && (
+                        <p className="mb-2 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                          AI unavailable, using template heuristic scorer.
+                        </p>
+                      )}
+                      <div className="flex flex-wrap items-center gap-6">
+                        <ScoreRing
+                          label="Clarity"
+                          value={scored.clarity}
+                          stroke="stroke-violet-500"
+                        />
+                        <ScoreRing
+                          label="Depth"
+                          value={scored.depth}
+                          stroke="stroke-cyan-500"
+                        />
+                      </div>
+                      <p className="mt-3 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
+                        {scored.feedback}
+                      </p>
+                    </div>
                   )}
                 </div>
-
-                <p className="mt-1.5 text-sm font-medium text-slate-900 dark:text-slate-100">
-                  {q.question}
-                </p>
-
-                <label htmlFor={`answer-${q.id}`} className="sr-only">
-                  Your answer to question {index + 1}
-                </label>
-                <textarea
-                  id={`answer-${q.id}`}
-                  rows={3}
-                  maxLength={MAX_ANSWER_CHARS}
-                  value={currentAns}
-                  onChange={(e) =>
-                    setAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
-                  }
-                  placeholder="Type your concise technical answer (architecture, trade-offs, edge cases)..."
-                  className="mt-2.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                />
-
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                    {currentAns.length}/{MAX_ANSWER_CHARS} chars
-                  </span>
-                  <button
-                    type="button"
-                    disabled={isScoring}
-                    onClick={() => handleScore(q)}
-                    className="rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 disabled:opacity-50"
-                  >
-                    {isScoring ? "Scoring..." : scored ? "Re-score Answer" : "Score Answer"}
-                  </button>
-                </div>
-
-                {err && (
-                  <p role="alert" className="mt-2 text-xs text-rose-600 dark:text-rose-400">
-                    {err}
-                  </p>
-                )}
-
-                {scored && (
-                  <div className="mt-3 rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
-                    <p className="font-semibold text-slate-900 dark:text-slate-100">
-                      Panel Feedback ({scored.source === "fallback" ? "Fallback" : "Gemini"}):
-                    </p>
-                    <p className="mt-1">{scored.feedback}</p>
-                  </div>
-                )}
               </div>
             );
           })}

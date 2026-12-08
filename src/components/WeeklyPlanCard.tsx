@@ -7,11 +7,48 @@ interface WeeklyPlanCardProps {
   onToggleTask: (taskId: string) => void;
 }
 
-const CATEGORY_LABELS: Record<PrepCategory, string> = {
-  dsa: "DSA",
-  aptitude: "Aptitude & CS",
-  projects: "Projects & Resume",
+const CATEGORY_META: Record<
+  PrepCategory,
+  { label: string; stroke: string }
+> = {
+  dsa: { label: "DSA", stroke: "stroke-violet-500" },
+  aptitude: { label: "Aptitude & CS", stroke: "stroke-cyan-500" },
+  projects: { label: "Projects & Resume", stroke: "stroke-emerald-500" },
 };
+
+function MiniRing({ percent, stroke }: { percent: number; stroke: string }) {
+  const r = 15;
+  const c = 2 * Math.PI * r;
+  const offset = c - (percent / 100) * c;
+  return (
+    <div className="relative flex h-10 w-10 items-center justify-center">
+      <svg className="h-10 w-10 -rotate-90" viewBox="0 0 38 38" aria-hidden="true">
+        <circle
+          cx="19"
+          cy="19"
+          r={r}
+          fill="none"
+          strokeWidth="4"
+          className="stroke-slate-200 dark:stroke-slate-800"
+        />
+        <circle
+          cx="19"
+          cy="19"
+          r={r}
+          fill="none"
+          strokeWidth="4"
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={offset}
+          className={`${stroke} transition-all duration-500`}
+        />
+      </svg>
+      <span className="absolute font-mono text-[10px] font-bold text-slate-800 dark:text-slate-200">
+        {percent}%
+      </span>
+    </div>
+  );
+}
 
 export function WeeklyPlanCard({ tasks, onToggleTask }: WeeklyPlanCardProps) {
   const completedCount = tasks.filter((t) => t.completed).length;
@@ -19,37 +56,46 @@ export function WeeklyPlanCard({ tasks, onToggleTask }: WeeklyPlanCardProps) {
   return (
     <section
       aria-labelledby="weekly-plan-heading"
-      className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900/90"
+      className="glass-card animate-step-in p-6 shadow-sm sm:p-7"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2
             id="weekly-plan-heading"
-            className="text-base font-semibold text-slate-900 dark:text-slate-100"
+            className="text-base font-bold text-slate-900 dark:text-white"
           >
-            Weekly Gap-Prioritised Prep Plan
+            Weekly Gap-Prioritised Checklist
           </h2>
           <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-            Progress is saved in your browser localStorage and updates your Readiness Score live.
+            Saved in localStorage — checking tasks updates your Readiness Score live.
           </p>
         </div>
-        <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-800 dark:bg-slate-800 dark:text-slate-200">
-          {completedCount} / {tasks.length} done
+        <span className="rounded-full border border-slate-200 bg-slate-100 px-3 py-1 font-mono text-xs font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+          {completedCount}/{tasks.length} complete
         </span>
       </div>
 
       <div className="mt-5 grid gap-5 lg:grid-cols-3">
         {(["dsa", "aptitude", "projects"] as PrepCategory[]).map((cat) => {
           const catTasks = tasks.filter((t) => t.category === cat);
+          const done = catTasks.filter((t) => t.completed).length;
+          const pct =
+            catTasks.length === 0 ? 0 : Math.round((done / catTasks.length) * 100);
+          const meta = CATEGORY_META[cat];
+
           return (
             <div
               key={cat}
-              className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-950/40"
+              className="rounded-2xl border border-slate-200/80 bg-white/60 p-4 dark:border-slate-800 dark:bg-slate-950/50"
             >
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-indigo-700 dark:text-indigo-400">
-                {CATEGORY_LABELS[cat]}
-              </h3>
-              <ul className="mt-3 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-800 dark:text-slate-200">
+                  {meta.label}
+                </h3>
+                <MiniRing percent={pct} stroke={meta.stroke} />
+              </div>
+
+              <ul className="mt-3 space-y-2.5">
                 {catTasks.map((task) => (
                   <li key={task.id} className="flex items-start gap-2.5">
                     <input
@@ -57,14 +103,14 @@ export function WeeklyPlanCard({ tasks, onToggleTask }: WeeklyPlanCardProps) {
                       type="checkbox"
                       checked={task.completed}
                       onChange={() => onToggleTask(task.id)}
-                      className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-2 focus:ring-indigo-500 dark:border-slate-700 dark:bg-slate-900"
+                      className="mt-0.5 h-4 w-4 rounded border-slate-300 text-violet-600 focus:ring-2 focus:ring-violet-500 dark:border-slate-700 dark:bg-slate-900"
                     />
                     <label
                       htmlFor={`task-${task.id}`}
                       className="flex-1 cursor-pointer text-xs leading-relaxed"
                     >
                       <span
-                        className={`block font-medium ${
+                        className={`block font-medium transition ${
                           task.completed
                             ? "text-slate-400 line-through dark:text-slate-500"
                             : "text-slate-900 dark:text-slate-100"
@@ -75,7 +121,7 @@ export function WeeklyPlanCard({ tasks, onToggleTask }: WeeklyPlanCardProps) {
                       <span className="mt-0.5 block text-[11px] text-slate-600 dark:text-slate-400">
                         {task.reason} ·{" "}
                         <span className="font-semibold">
-                          {task.priority === "high" ? "High priority" : "Medium"}
+                          {task.priority === "high" ? "High" : "Med"}
                         </span>{" "}
                         · {task.estimatedMins}m
                       </span>
