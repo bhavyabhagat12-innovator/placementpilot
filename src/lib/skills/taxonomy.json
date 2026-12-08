@@ -1,0 +1,217 @@
+[
+  {
+    "name": "JavaScript",
+    "category": "frontend",
+    "aliases": ["js", "es6", "es2015", "ecmascript", "vanilla js"]
+  },
+  {
+    "name": "TypeScript",
+    "category": "frontend",
+    "aliases": ["ts", "tsx"]
+  },
+  {
+    "name": "React",
+    "category": "frontend",
+    "aliases": ["reactjs", "react.js", "react 18", "react 19"]
+  },
+  {
+    "name": "Next.js",
+    "category": "frontend",
+    "aliases": ["nextjs", "next js", "next"]
+  },
+  {
+    "name": "HTML",
+    "category": "frontend",
+    "aliases": ["html5", "semantic html"]
+  },
+  {
+    "name": "CSS",
+    "category": "frontend",
+    "aliases": ["css3", "flexbox", "css grid"]
+  },
+  {
+    "name": "Tailwind CSS",
+    "category": "frontend",
+    "aliases": ["tailwind", "tailwindcss"]
+  },
+  {
+    "name": "Redux",
+    "category": "frontend",
+    "aliases": ["redux toolkit", "rtk"]
+  },
+  {
+    "name": "Node.js",
+    "category": "backend",
+    "aliases": ["nodejs", "node js", "node"]
+  },
+  {
+    "name": "Express.js",
+    "category": "backend",
+    "aliases": ["express", "expressjs"]
+  },
+  {
+    "name": "Python",
+    "category": "backend",
+    "aliases": ["py", "python3"]
+  },
+  {
+    "name": "FastAPI",
+    "category": "backend",
+    "aliases": ["fast api"]
+  },
+  {
+    "name": "Django",
+    "category": "backend",
+    "aliases": ["drf", "django rest framework"]
+  },
+  {
+    "name": "Java",
+    "category": "backend",
+    "aliases": ["jdk", "java 17", "java 21"]
+  },
+  {
+    "name": "Spring Boot",
+    "category": "backend",
+    "aliases": ["spring", "springboot"]
+  },
+  {
+    "name": "C++",
+    "category": "core-cs",
+    "aliases": ["cpp", "c plus plus"]
+  },
+  {
+    "name": "Go",
+    "category": "backend",
+    "aliases": ["golang"]
+  },
+  {
+    "name": "REST APIs",
+    "category": "backend",
+    "aliases": ["rest", "restful", "rest api", "restful apis"]
+  },
+  {
+    "name": "GraphQL",
+    "category": "backend",
+    "aliases": ["gql", "apollo graphql"]
+  },
+  {
+    "name": "PostgreSQL",
+    "category": "database",
+    "aliases": ["postgres", "psql", "pg"]
+  },
+  {
+    "name": "MySQL",
+    "category": "database",
+    "aliases": ["sql", "mariadb"]
+  },
+  {
+    "name": "MongoDB",
+    "category": "database",
+    "aliases": ["mongo", "mongoose"]
+  },
+  {
+    "name": "Redis",
+    "category": "database",
+    "aliases": ["redis cache"]
+  },
+  {
+    "name": "Prisma",
+    "category": "database",
+    "aliases": ["prisma orm"]
+  },
+  {
+    "name": "Docker",
+    "category": "devops",
+    "aliases": ["containers", "containerization", "dockerfile"]
+  },
+  {
+    "name": "Kubernetes",
+    "category": "devops",
+    "aliases": ["k8s", "helm"]
+  },
+  {
+    "name": "AWS",
+    "category": "devops",
+    "aliases": ["amazon web services", "ec2", "s3", "lambda"]
+  },
+  {
+    "name": "CI/CD",
+    "category": "devops",
+    "aliases": ["cicd", "github actions", "jenkins", "gitlab ci"]
+  },
+  {
+    "name": "Git",
+    "category": "devops",
+    "aliases": ["github", "gitlab", "version control"]
+  },
+  {
+    "name": "Linux",
+    "category": "devops",
+    "aliases": ["bash", "shell scripting", "ubuntu"]
+  },
+  {
+    "name": "Data Structures & Algorithms",
+    "category": "core-cs",
+    "aliases": ["dsa", "data structures", "algorithms", "problem solving", "leetcode"]
+  },
+  {
+    "name": "Object-Oriented Programming",
+    "category": "core-cs",
+    "aliases": ["oop", "oops", "object oriented"]
+  },
+  {
+    "name": "System Design",
+    "category": "core-cs",
+    "aliases": ["distributed systems", "scalability", "lld", "hld"]
+  },
+  {
+    "name": "DBMS",
+    "category": "core-cs",
+    "aliases": ["database management", "normalization", "acid"]
+  },
+  {
+    "name": "Operating Systems",
+    "category": "core-cs",
+    "aliases": ["os", "concurrency", "multithreading"]
+  },
+  {
+    "name": "Computer Networks",
+    "category": "core-cs",
+    "aliases": ["tcp/ip", "http", "https", "dns", "networking"]
+  },
+  {
+    "name": "Machine Learning",
+    "category": "data-ai",
+    "aliases": ["ml", "scikit-learn", "sklearn", "predictive modeling"]
+  },
+  {
+    "name": "PyTorch",
+    "category": "data-ai",
+    "aliases": ["torch"]
+  },
+  {
+    "name": "TensorFlow",
+    "category": "data-ai",
+    "aliases": ["tf", "keras"]
+  },
+  {
+    "name": "Pandas",
+    "category": "data-ai",
+    "aliases": ["numpy", "data analysis"]
+  },
+  {
+    "name": "LLM / GenAI",
+    "category": "data-ai",
+    "aliases": ["llm", "llms", "genai", "generative ai", "rag", "langchain"]
+  },
+  {
+    "name": "Unit Testing",
+    "category": "testing",
+    "aliases": ["jest", "vitest", "pytest", "junit", "tdd", "testing"]
+  },
+  {
+    "name": "Playwright",
+    "category": "testing",
+    "aliases": ["cypress", "e2e testing", "selenium"]
+  }
+]
