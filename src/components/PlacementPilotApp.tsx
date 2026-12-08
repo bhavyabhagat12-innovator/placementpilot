@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { analyzeJdAndResume } from "@/lib/skills/extractor";
 import { generateWeeklyPlan } from "@/lib/planner/weeklyPlan";
 import { computeReadinessScore } from "@/lib/scoring/readiness";
+import { buildFallbackSprintInterview } from "@/lib/llm/fallback";
 import { DEMO_DATA } from "@/lib/demoData";
 import type {
   AnswerScoreResponse,
@@ -13,7 +14,6 @@ import type {
   TargetRole,
 } from "@/lib/types";
 import { HeroSection } from "./HeroSection";
-import { ProgressStepper, type PilotStep } from "./ProgressStepper";
 import { StepInputCard } from "./StepInputCard";
 import { GapChipsCard } from "./GapChipsCard";
 import { BridgeSprintCard } from "./BridgeSprintCard";
@@ -43,9 +43,16 @@ function categoryProgress(
   return Math.round((done / subset.length) * 100);
 }
 
+const NAV_LINKS = [
+  { href: "#input-section", label: "Input" },
+  { href: "#gaps-section", label: "Gaps" },
+  { href: "#sprint-section", label: "Sprint & Plan" },
+  { href: "#mock-section", label: "Mock Interview" },
+  { href: "#score-section", label: "Score" },
+];
+
 export function PlacementPilotApp() {
   const [darkMode, setDarkMode] = useState(true);
-  const [currentStep, setCurrentStep] = useState<PilotStep>(1);
   const [targetRole, setTargetRole] = useState<TargetRole>("Full-Stack Engineer");
   const [jdText, setJdText] = useState("");
   const [resumeText, setResumeText] = useState("");
@@ -54,13 +61,12 @@ export function PlacementPilotApp() {
   const [checkedSprintDays, setCheckedSprintDays] = useState<number[]>([]);
   const [sprintData, setSprintData] = useState<SprintInterviewResponse | null>(null);
   const [loadingSprint, setLoadingSprint] = useState(false);
-  const [sprintError, setSprintError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [mockScores, setMockScores] = useState<Record<string, AnswerScoreResponse>>({});
 
-  const workspaceRef = useRef<HTMLDivElement>(null);
+  const gapsRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLDivElement>(null);
 
-  // Restore theme & saved progress from localStorage
   useEffect(() => {
     const id = window.requestAnimationFrame(() => {
       try {
@@ -131,17 +137,13 @@ export function PlacementPilotApp() {
     }
   }
 
-  function scrollToWorkspace() {
-    workspaceRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
-
   async function runSimulation(
     role = targetRole,
     jd = jdText,
-    resume = resumeText
+    resume = resumeText,
+    forceTemplate = false
   ) {
     setFormError(null);
-    setSprintError(null);
 
     const trimmedJd = jd.trim();
     const trimmedResume = resume.trim();
@@ -158,9 +160,16 @@ export function PlacementPilotApp() {
     setTasks(nextTasks);
     setCheckedSprintDays([]);
     setMockScores({});
-    setCurrentStep(2);
     persistState(role, trimmedJd, trimmedResume, nextTasks, []);
-    scrollToWorkspace();
+
+    gapsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+
+    if (forceTemplate) {
+      setSprintData(
+        buildFallbackSprintInterview(nextAnalysis, "Template mode selected.")
+      );
+      return;
+    }
 
     setLoadingSprint(true);
     try {
@@ -173,15 +182,24 @@ export function PlacementPilotApp() {
           targetRole: role,
         }),
       });
-      const json = await res.json();
       if (!res.ok) {
-        setSprintError(json.error ?? "Failed to generate 7-day sprint.");
-        setSprintData(null);
+        setSprintData(
+          buildFallbackSprintInterview(
+            nextAnalysis,
+            "AI rate-limited or unavailable — showing template."
+          )
+        );
         return;
       }
-      setSprintData(json as SprintInterviewResponse);
+      const json = (await res.json()) as SprintInterviewResponse;
+      setSprintData(json);
     } catch {
-      setSprintError("Network error contacting /api/sprint-interview.");
+      setSprintData(
+        buildFallbackSprintInterview(
+          nextAnalysis,
+          "Network unavailable — showing template."
+        )
+      );
     } finally {
       setLoadingSprint(false);
     }
@@ -196,13 +214,6 @@ export function PlacementPilotApp() {
       DEMO_DATA.jdText,
       DEMO_DATA.resumeText
     );
-  }
-
-  function handleFillDemoOnly() {
-    setTargetRole(DEMO_DATA.targetRole);
-    setJdText(DEMO_DATA.jdText);
-    setResumeText(DEMO_DATA.resumeText);
-    setFormError(null);
   }
 
   function handleToggleTask(taskId: string) {
@@ -255,32 +266,46 @@ export function PlacementPilotApp() {
 
   return (
     <div className="min-h-screen bg-[var(--bg-page)] text-[var(--text-primary)] transition-colors">
-      {/* Top Navbar */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur-md dark:border-slate-800/80 dark:bg-[#060911]/85">
+      {/* Sticky Top Navigation */}
+      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur-md dark:border-slate-800/80 dark:bg-[#060911]/90">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
-          <div className="flex items-center gap-2.5">
+          <a
+            href="#main-content"
+            aria-label="PlacementPilot home"
+            className="flex items-center gap-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500"
+          >
             <div className="gradient-bg flex h-8 w-8 items-center justify-center rounded-xl font-mono text-xs font-bold text-white shadow-sm">
               PP
             </div>
             <span className="text-sm font-bold tracking-tight text-slate-900 dark:text-white">
               PlacementPilot
             </span>
-            <span className="hidden rounded-full border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-violet-700 sm:inline-block dark:text-violet-300">
-              Campus Pilot
-            </span>
-          </div>
+          </a>
+
+          <nav
+            aria-label="Section navigation"
+            className="hidden items-center gap-1 md:flex"
+          >
+            {NAV_LINKS.map((link) => (
+              <a
+                key={link.href}
+                href={link.href}
+                aria-label={`Jump to ${link.label} section`}
+                className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+              >
+                {link.label}
+              </a>
+            ))}
+          </nav>
 
           <div className="flex items-center gap-2">
-            {analysis && (
-              <button
-                type="button"
-                onClick={() => setCurrentStep(4)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300"
-              >
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
-                Readiness: {readiness.totalScore}%
-              </button>
-            )}
+            <a
+              href="#score-section"
+              aria-label={`Jump to Readiness Score (${readiness.totalScore}%)`}
+              className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] font-semibold text-emerald-700 transition hover:bg-emerald-500/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 dark:text-emerald-300"
+            >
+              Score: {readiness.totalScore}%
+            </a>
             <button
               type="button"
               onClick={toggleTheme}
@@ -291,128 +316,94 @@ export function PlacementPilotApp() {
             </button>
           </div>
         </div>
+
+        {/* Mobile anchor bar */}
+        <nav
+          aria-label="Mobile section navigation"
+          className="flex items-center gap-1 overflow-x-auto border-t border-slate-200/60 px-4 py-1.5 md:hidden dark:border-slate-800/60"
+        >
+          {NAV_LINKS.map((link) => (
+            <a
+              key={link.href}
+              href={link.href}
+              aria-label={`Jump to ${link.label} section`}
+              className="shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              {link.label}
+            </a>
+          ))}
+        </nav>
       </header>
 
       <main
         id="main-content"
-        className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8"
+        className="mx-auto max-w-6xl space-y-6 px-4 py-5 sm:px-6 sm:py-6"
       >
         <HeroSection
           onTryDemo={handleLoadDemoAndRun}
-          onStartOwn={() => {
-            setCurrentStep(1);
-            scrollToWorkspace();
-          }}
+          onUseOwnJd={() =>
+            inputRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+          }
         />
 
-        <div ref={workspaceRef} className="scroll-mt-20 space-y-5">
-          <ProgressStepper
-            currentStep={currentStep}
-            hasAnalysis={Boolean(analysis)}
-            onSelectStep={setCurrentStep}
+        <div ref={inputRef}>
+          <StepInputCard
+            targetRole={targetRole}
+            jdText={jdText}
+            resumeText={resumeText}
+            formError={formError}
+            loading={loadingSprint}
+            onChangeRole={setTargetRole}
+            onChangeJd={setJdText}
+            onChangeResume={setResumeText}
+            onRun={() => void runSimulation()}
+            onLoadDemo={handleLoadDemoAndRun}
           />
-
-          {/* Step 1: Input */}
-          {currentStep === 1 && (
-            <StepInputCard
-              targetRole={targetRole}
-              jdText={jdText}
-              resumeText={resumeText}
-              formError={formError}
-              loading={loadingSprint}
-              onChangeRole={setTargetRole}
-              onChangeJd={setJdText}
-              onChangeResume={setResumeText}
-              onRun={() => void runSimulation()}
-              onLoadDemo={handleFillDemoOnly}
-            />
-          )}
-
-          {/* Step 2: Gap Analysis */}
-          {currentStep === 2 && analysis && (
-            <div className="space-y-4">
-              <GapChipsCard analysis={analysis} jdText={jdText} />
-              <div className="flex items-center justify-between">
-                <button
-                  type="button"
-                  onClick={() => setCurrentStep(1)}
-                  className="rounded-xl border border-slate-300 bg-white/80 px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-                >
-                  ← Edit JD / Resume
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCurrentStep(3)}
-                  className="gradient-bg rounded-xl px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:opacity-95"
-                >
-                  Next: 7-Day Sprint &amp; Weekly Plan →
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Step 3: Bridge Sprint + Weekly Plan */}
-          {currentStep === 3 && analysis && (
-            <div className="space-y-5">
-              <BridgeSprintCard
-                data={sprintData}
-                loading={loadingSprint}
-                error={sprintError}
-                checkedDays={checkedSprintDays}
-                onToggleDay={handleToggleSprintDay}
-                resumeSampleLine={firstResumeBullet}
-              />
-              <WeeklyPlanCard tasks={tasks} onToggleTask={handleToggleTask} />
-              <div className="flex items-center justify-between">
-                <button
-                  type="button"
-                  onClick={() => setCurrentStep(2)}
-                  className="rounded-xl border border-slate-300 bg-white/80 px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-                >
-                  ← Back to Gap Analysis
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCurrentStep(4)}
-                  className="gradient-bg rounded-xl px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:opacity-95"
-                >
-                  Next: Mock Panel &amp; Readiness →
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Step 4: Mock Panel + Readiness */}
-          {currentStep === 4 && analysis && (
-            <div className="space-y-5">
-              <ReadinessGauge readiness={readiness} />
-              <MockPanelCard
-                questions={sprintData?.questions ?? []}
-                loadingQuestions={loadingSprint}
-                scores={mockScores}
-                onScoreSaved={(qId, score) =>
-                  setMockScores((prev) => ({ ...prev, [qId]: score }))
-                }
-              />
-              <div className="flex items-center justify-between">
-                <button
-                  type="button"
-                  onClick={() => setCurrentStep(3)}
-                  className="rounded-xl border border-slate-300 bg-white/80 px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-                >
-                  ← Back to Sprint &amp; Plan
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCurrentStep(1)}
-                  className="rounded-xl border border-violet-500/30 bg-violet-500/10 px-4 py-2 text-xs font-semibold text-violet-700 transition hover:bg-violet-500/20 dark:text-violet-300"
-                >
-                  Start New Simulation
-                </button>
-              </div>
-            </div>
-          )}
         </div>
+
+        <div ref={gapsRef}>
+          <GapChipsCard
+            analysis={analysis}
+            jdText={jdText}
+            onRunDemo={handleLoadDemoAndRun}
+          />
+        </div>
+
+        <div className="space-y-6">
+          <BridgeSprintCard
+            data={sprintData}
+            loading={loadingSprint}
+            checkedDays={checkedSprintDays}
+            onToggleDay={handleToggleSprintDay}
+            onRunDemo={handleLoadDemoAndRun}
+            onRetry={() => void runSimulation(targetRole, jdText, resumeText, false)}
+            onUseTemplate={() =>
+              void runSimulation(targetRole, jdText, resumeText, true)
+            }
+            resumeSampleLine={firstResumeBullet}
+          />
+          <WeeklyPlanCard
+            tasks={tasks}
+            onToggleTask={handleToggleTask}
+            onRunDemo={handleLoadDemoAndRun}
+          />
+        </div>
+
+        <MockPanelCard
+          questions={sprintData?.questions ?? []}
+          loadingQuestions={loadingSprint}
+          scores={mockScores}
+          onScoreSaved={(qId, score) =>
+            setMockScores((prev) => ({ ...prev, [qId]: score }))
+          }
+          onRunDemo={handleLoadDemoAndRun}
+        />
+
+        <ReadinessGauge
+          readiness={readiness}
+          hasAnalysis={Boolean(analysis)}
+          onRunDemo={handleLoadDemoAndRun}
+        />
 
         <ResponsibleAiPanel />
       </main>

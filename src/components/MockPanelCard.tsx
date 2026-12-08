@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { buildFallbackAnswerScore } from "@/lib/llm/fallback";
 import type { AnswerScoreResponse, InterviewQuestion } from "@/lib/types";
 import { MAX_ANSWER_CHARS } from "@/lib/llm/schemas";
 
@@ -9,6 +10,7 @@ interface MockPanelCardProps {
   loadingQuestions: boolean;
   scores: Record<string, AnswerScoreResponse>;
   onScoreSaved: (questionId: string, score: AnswerScoreResponse) => void;
+  onRunDemo: () => void;
 }
 
 function ScoreRing({
@@ -69,23 +71,35 @@ export function MockPanelCard({
   loadingQuestions,
   scores,
   onScoreSaved,
+  onRunDemo,
 }: MockPanelCardProps) {
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [scoringId, setScoringId] = useState<string | null>(null);
-  const [errorById, setErrorById] = useState<Record<string, string>>({});
+  const [noticeById, setNoticeById] = useState<Record<string, string>>({});
 
-  async function handleScore(q: InterviewQuestion) {
+  async function handleScore(q: InterviewQuestion, forceTemplate = false) {
     const answer = (answers[q.id] ?? "").trim();
     if (answer.length < 5) {
-      setErrorById((prev) => ({
+      setNoticeById((prev) => ({
         ...prev,
         [q.id]: "Please enter at least 5 characters before submitting.",
       }));
       return;
     }
 
+    if (forceTemplate) {
+      const fallback = buildFallbackAnswerScore(
+        answer,
+        q.targetGap,
+        "Template mode active."
+      );
+      onScoreSaved(q.id, fallback);
+      setNoticeById((prev) => ({ ...prev, [q.id]: "" }));
+      return;
+    }
+
     setScoringId(q.id);
-    setErrorById((prev) => ({ ...prev, [q.id]: "" }));
+    setNoticeById((prev) => ({ ...prev, [q.id]: "" }));
 
     try {
       const res = await fetch("/api/score-answer", {
@@ -97,42 +111,77 @@ export function MockPanelCard({
           answer,
         }),
       });
-      const json = await res.json();
       if (!res.ok) {
-        setErrorById((prev) => ({
-          ...prev,
-          [q.id]: json.error ?? "Failed to score answer.",
-        }));
+        const fallback = buildFallbackAnswerScore(
+          answer,
+          q.targetGap,
+          "Template mode (AI rate-limited or unavailable)."
+        );
+        onScoreSaved(q.id, fallback);
         return;
       }
-      onScoreSaved(q.id, json as AnswerScoreResponse);
+      const json = (await res.json()) as AnswerScoreResponse;
+      onScoreSaved(q.id, json);
     } catch {
-      setErrorById((prev) => ({
-        ...prev,
-        [q.id]: "Network error while scoring your answer.",
-      }));
+      const fallback = buildFallbackAnswerScore(
+        answer,
+        q.targetGap,
+        "Template mode (network unavailable)."
+      );
+      onScoreSaved(q.id, fallback);
     } finally {
       setScoringId(null);
     }
   }
 
-  return (
-    <section
-      aria-labelledby="mock-panel-heading"
-      className="glass-card animate-step-in p-6 shadow-sm sm:p-7"
-    >
-      <div>
-        <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-violet-600 dark:text-violet-400">
-          Step 4 of 4 • Mock Technical Panel
-        </span>
+  if (!loadingQuestions && questions.length === 0) {
+    return (
+      <section
+        id="mock-section"
+        aria-labelledby="mock-panel-heading"
+        className="glass-card scroll-mt-20 p-6 shadow-sm sm:p-7"
+      >
         <h2
           id="mock-panel-heading"
-          className="mt-1 text-lg font-bold text-slate-900 dark:text-white"
+          className="text-lg font-bold text-slate-900 dark:text-white"
         >
-          Live Gap-Targeted Interview
+          4. Practice interview
         </h2>
         <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-          3 questions grounded strictly in your resume-vs-JD gaps. Scored on Clarity &amp; Depth.
+          Answer 3 technical questions based strictly on your missing skills and get Clarity &amp; Depth scores.
+        </p>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 p-5 dark:border-slate-700 dark:bg-slate-900/50">
+          <p className="text-xs text-slate-600 dark:text-slate-300">
+            Run an analysis or click the demo button to unlock your 3 gap-targeted questions.
+          </p>
+          <button
+            type="button"
+            onClick={onRunDemo}
+            aria-label="Run demo to see practice interview questions"
+            className="gradient-bg rounded-xl px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500"
+          >
+            Run demo to see this
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section
+      id="mock-section"
+      aria-labelledby="mock-panel-heading"
+      className="glass-card scroll-mt-20 p-6 shadow-sm sm:p-7"
+    >
+      <div>
+        <h2
+          id="mock-panel-heading"
+          className="text-lg font-bold text-slate-900 dark:text-white"
+        >
+          4. Practice interview
+        </h2>
+        <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+          Answer 3 questions grounded in your missing skills. Scored on Clarity (0–10) and Depth (0–10).
         </p>
       </div>
 
@@ -152,15 +201,15 @@ export function MockPanelCard({
           {questions.map((q, index) => {
             const currentAns = answers[q.id] ?? "";
             const scored = scores[q.id];
-            const err = errorById[q.id];
+            const notice = noticeById[q.id];
             const isScoring = scoringId === q.id;
 
             return (
               <div
                 key={q.id}
+                data-testid={index === 0 ? "mock-question" : `mock-question-${index + 1}`}
                 className="space-y-3 rounded-2xl border border-slate-200/80 bg-white/60 p-4 dark:border-slate-800 dark:bg-slate-950/50"
               >
-                {/* Interviewer Question Bubble */}
                 <div className="flex items-start gap-3">
                   <div
                     aria-hidden="true"
@@ -170,7 +219,7 @@ export function MockPanelCard({
                   </div>
                   <div className="max-w-2xl rounded-2xl rounded-tl-sm border border-violet-500/20 bg-violet-500/10 px-4 py-3">
                     <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-violet-700 dark:text-violet-300">
-                      Panelist • Probing {q.targetGap}
+                      Panelist • Gap: {q.targetGap}
                     </span>
                     <p className="mt-1 text-sm font-medium leading-relaxed text-slate-900 dark:text-slate-100">
                       {q.question}
@@ -178,7 +227,6 @@ export function MockPanelCard({
                   </div>
                 </div>
 
-                {/* Candidate Answer Box */}
                 <div className="pl-0 sm:pl-11">
                   <label htmlFor={`answer-${q.id}`} className="sr-only">
                     Your answer to question {index + 1}
@@ -191,7 +239,7 @@ export function MockPanelCard({
                     onChange={(e) =>
                       setAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
                     }
-                    placeholder="Reply to the panelist with architecture, trade-offs, and edge cases..."
+                    placeholder="Type your answer (architecture, trade-offs, edge cases)..."
                     className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/30 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                   />
 
@@ -202,7 +250,8 @@ export function MockPanelCard({
                     <button
                       type="button"
                       disabled={isScoring}
-                      onClick={() => handleScore(q)}
+                      aria-label={`Submit answer for question ${index + 1}`}
+                      onClick={() => void handleScore(q, false)}
                       className="gradient-bg rounded-xl px-4 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 disabled:opacity-50"
                     >
                       {isScoring
@@ -213,7 +262,6 @@ export function MockPanelCard({
                     </button>
                   </div>
 
-                  {/* Typing indicator while evaluating */}
                   {isScoring && (
                     <div
                       className="mt-3 inline-flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-slate-100 px-3.5 py-2 dark:border-slate-800 dark:bg-slate-900"
@@ -228,22 +276,41 @@ export function MockPanelCard({
                     </div>
                   )}
 
-                  {err && (
+                  {notice && (
                     <p
                       role="alert"
                       className="mt-2 text-xs text-rose-600 dark:text-rose-400"
                     >
-                      {err}
+                      {notice}
                     </p>
                   )}
 
-                  {/* Animated Score Rings + Feedback Bubble */}
                   {scored && !isScoring && (
                     <div className="mt-3 rounded-2xl border border-slate-200 bg-white/90 p-4 dark:border-slate-800 dark:bg-slate-900/90">
                       {scored.source === "fallback" && (
-                        <p className="mb-2 text-[11px] font-medium text-amber-700 dark:text-amber-300">
-                          AI unavailable, using template heuristic scorer.
-                        </p>
+                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                          <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-amber-800 dark:text-amber-200">
+                            Template mode
+                          </span>
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              aria-label={`Try scoring question ${index + 1} again`}
+                              onClick={() => void handleScore(q, false)}
+                              className="text-[11px] font-semibold text-violet-600 underline dark:text-violet-400"
+                            >
+                              Try again
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Use template score for question ${index + 1}`}
+                              onClick={() => void handleScore(q, true)}
+                              className="text-[11px] font-semibold text-slate-600 underline dark:text-slate-400"
+                            >
+                              Use template
+                            </button>
+                          </div>
+                        </div>
                       )}
                       <div className="flex flex-wrap items-center gap-6">
                         <ScoreRing

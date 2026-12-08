@@ -5,6 +5,7 @@ import type { PrepCategory, PrepTask } from "@/lib/types";
 interface WeeklyPlanCardProps {
   tasks: PrepTask[];
   onToggleTask: (taskId: string) => void;
+  onRunDemo: () => void;
 }
 
 const CATEGORY_META: Record<
@@ -50,13 +51,49 @@ function MiniRing({ percent, stroke }: { percent: number; stroke: string }) {
   );
 }
 
-export function WeeklyPlanCard({ tasks, onToggleTask }: WeeklyPlanCardProps) {
+export function WeeklyPlanCard({
+  tasks,
+  onToggleTask,
+  onRunDemo,
+}: WeeklyPlanCardProps) {
+  if (tasks.length === 0) {
+    return (
+      <section
+        aria-labelledby="weekly-plan-heading"
+        className="glass-card p-6 shadow-sm sm:p-7"
+      >
+        <h2
+          id="weekly-plan-heading"
+          className="text-base font-bold text-slate-900 dark:text-white"
+        >
+          Weekly Prep Checklist
+        </h2>
+        <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+          DSA, aptitude, and project tasks prioritized by your skill gaps.
+        </p>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 p-5 dark:border-slate-700 dark:bg-slate-900/50">
+          <p className="text-xs text-slate-600 dark:text-slate-300">
+            No tasks generated yet. Run the demo or analyze your JD to unlock your checklist.
+          </p>
+          <button
+            type="button"
+            onClick={onRunDemo}
+            aria-label="Run demo to see weekly prep checklist"
+            className="gradient-bg rounded-xl px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500"
+          >
+            Run demo to see this
+          </button>
+        </div>
+      </section>
+    );
+  }
+
   const completedCount = tasks.filter((t) => t.completed).length;
 
   return (
     <section
       aria-labelledby="weekly-plan-heading"
-      className="glass-card animate-step-in p-6 shadow-sm sm:p-7"
+      className="glass-card p-6 shadow-sm sm:p-7"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -64,10 +101,10 @@ export function WeeklyPlanCard({ tasks, onToggleTask }: WeeklyPlanCardProps) {
             id="weekly-plan-heading"
             className="text-base font-bold text-slate-900 dark:text-white"
           >
-            Weekly Gap-Prioritised Checklist
+            Weekly Prep Checklist
           </h2>
           <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-            Saved in localStorage — checking tasks updates your Readiness Score live.
+            Check off tasks to save progress in localStorage and raise your readiness score live.
           </p>
         </div>
         <span className="rounded-full border border-slate-200 bg-slate-100 px-3 py-1 font-mono text-xs font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">

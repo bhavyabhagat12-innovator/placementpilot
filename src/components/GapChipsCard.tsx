@@ -12,13 +12,52 @@ interface SelectedChip {
 }
 
 interface GapChipsCardProps {
-  analysis: GapAnalysis;
+  analysis: GapAnalysis | null;
   jdText: string;
+  onRunDemo: () => void;
 }
 
-export function GapChipsCard({ analysis, jdText }: GapChipsCardProps) {
+export function GapChipsCard({
+  analysis,
+  jdText,
+  onRunDemo,
+}: GapChipsCardProps) {
   const [filter, setFilter] = useState<FilterMode>("all");
   const [selected, setSelected] = useState<SelectedChip | null>(null);
+
+  if (!analysis) {
+    return (
+      <section
+        id="gaps-section"
+        data-testid="gap-list"
+        aria-labelledby="gap-heading"
+        className="glass-card scroll-mt-20 p-6 shadow-sm sm:p-7"
+      >
+        <h2
+          id="gap-heading"
+          className="text-lg font-bold text-slate-900 dark:text-white"
+        >
+          2. Skill Gap &amp; Keyword Check
+        </h2>
+        <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+          See which required skills you have, which ones you are missing, and which JD keywords are hit.
+        </p>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 p-5 dark:border-slate-700 dark:bg-slate-900/50">
+          <p className="text-xs text-slate-600 dark:text-slate-300">
+            Paste a JD and resume above, or run the demo to see your skill gaps immediately.
+          </p>
+          <button
+            type="button"
+            onClick={onRunDemo}
+            aria-label="Run demo to see skill gaps"
+            className="gradient-bg rounded-xl px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500"
+          >
+            Run demo to see this
+          </button>
+        </div>
+      </section>
+    );
+  }
 
   const showMatched = filter === "all" || filter === "matched";
   const showMissing = filter === "all" || filter === "missing";
@@ -27,39 +66,43 @@ export function GapChipsCard({ analysis, jdText }: GapChipsCardProps) {
     if (chip.status === "matched") {
       return {
         why: `${chip.skill} is present in both the JD and your profile, helping pass automated ATS screening.`,
-        fix: `Keep ${chip.skill} prominent in your top project bullet with a concrete metric (latency, users, or test coverage).`,
+        fix: `Keep ${chip.skill} prominent in your top project bullet with a concrete metric.`,
       };
     }
     if (chip.status === "must-have") {
       return {
-        why: `${chip.skill} is listed as a core requirement for ${analysis.targetRole}. Missing must-haves are the #1 reason resumes get filtered out.`,
+        why: `${chip.skill} is listed as a core requirement for ${analysis?.targetRole}. Missing must-haves are the #1 reason resumes get filtered out.`,
         fix: `Build a focused 2-day micro-feature using ${chip.skill}, push it to GitHub, and add 1 quantified bullet to your resume.`,
       };
     }
     return {
       why: `${chip.skill} is a preferred differentiator that helps you stand out among shortlisted campus candidates.`,
-      fix: `Complete a quick hands-on tutorial or integrate ${chip.skill} into an existing project README as a bonus section.`,
+      fix: `Complete a quick hands-on tutorial or integrate ${chip.skill} into an existing project README.`,
     };
   }
 
+  const missingMustSummary =
+    analysis.missingMustHaves.length > 0
+      ? analysis.missingMustHaves.join(", ")
+      : "None";
+
   return (
     <section
+      id="gaps-section"
+      data-testid="gap-list"
       aria-labelledby="gap-heading"
-      className="glass-card animate-step-in p-6 shadow-sm sm:p-7"
+      className="glass-card scroll-mt-20 p-6 shadow-sm sm:p-7"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-violet-600 dark:text-violet-400">
-            Step 2 of 4
-          </span>
           <h2
             id="gap-heading"
-            className="mt-1 text-lg font-bold text-slate-900 dark:text-white"
+            className="text-lg font-bold text-slate-900 dark:text-white"
           >
-            Skill Gap &amp; ATS Keyword Analysis
+            2. Skill Gap &amp; Keyword Check
           </h2>
           <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-            Click any skill chip to inspect why it matters and how to fix it.
+            Click any skill chip to see why it matters and how to fix it.
           </p>
         </div>
 
@@ -73,6 +116,11 @@ export function GapChipsCard({ analysis, jdText }: GapChipsCardProps) {
         </div>
       </div>
 
+      {/* Plain-English text summary alongside visuals */}
+      <p className="mt-3 rounded-xl border border-slate-200/80 bg-slate-100/70 px-3.5 py-2 text-xs font-medium text-slate-800 dark:border-slate-800 dark:bg-slate-900/70 dark:text-slate-200">
+        Match: {analysis.matchPercent}%. Skills you have: {analysis.matchedSkills.length}. Missing must-haves: {missingMustSummary}.
+      </p>
+
       {/* Filter Toggles */}
       <div
         className="mt-4 inline-flex rounded-xl border border-slate-200 bg-slate-100/80 p-1 dark:border-slate-800 dark:bg-slate-900/80"
@@ -82,10 +130,10 @@ export function GapChipsCard({ analysis, jdText }: GapChipsCardProps) {
         {(
           [
             { id: "all", label: "All" },
-            { id: "matched", label: `Matched (${analysis.matchedSkills.length})` },
+            { id: "matched", label: `Skills you have (${analysis.matchedSkills.length})` },
             {
               id: "missing",
-              label: `Missing (${analysis.missingMustHaves.length + analysis.missingNiceToHaves.length})`,
+              label: `Skills you are missing (${analysis.missingMustHaves.length + analysis.missingNiceToHaves.length})`,
             },
           ] as const
         ).map((tab) => (
@@ -94,6 +142,7 @@ export function GapChipsCard({ analysis, jdText }: GapChipsCardProps) {
             type="button"
             onClick={() => setFilter(tab.id)}
             aria-pressed={filter === tab.id}
+            aria-label={`Filter chips: ${tab.label}`}
             className={`rounded-lg px-3 py-1 text-xs font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500 ${
               filter === tab.id
                 ? "bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white"
@@ -118,7 +167,7 @@ export function GapChipsCard({ analysis, jdText }: GapChipsCardProps) {
         {showMatched && (
           <div>
             <h3 className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-              Matched ({analysis.matchedSkills.length})
+              Skills you have ({analysis.matchedSkills.length})
             </h3>
             <div className="mt-2 flex flex-wrap gap-1.5">
               {analysis.matchedSkills.length > 0 ? (
@@ -128,6 +177,7 @@ export function GapChipsCard({ analysis, jdText }: GapChipsCardProps) {
                     <button
                       key={skill}
                       type="button"
+                      aria-label={`Inspect matched skill ${skill}`}
                       onClick={() =>
                         setSelected(isSelected ? null : { skill, status: "matched" })
                       }
@@ -153,7 +203,7 @@ export function GapChipsCard({ analysis, jdText }: GapChipsCardProps) {
         {showMissing && (
           <div>
             <h3 className="text-[11px] font-semibold uppercase tracking-wider text-rose-700 dark:text-rose-400">
-              Missing Must-Have ({analysis.missingMustHaves.length})
+              Skills you are missing — Must-have ({analysis.missingMustHaves.length})
             </h3>
             <div className="mt-2 flex flex-wrap gap-1.5">
               {analysis.missingMustHaves.length > 0 ? (
@@ -163,6 +213,7 @@ export function GapChipsCard({ analysis, jdText }: GapChipsCardProps) {
                     <button
                       key={skill}
                       type="button"
+                      aria-label={`Inspect missing must-have skill ${skill}`}
                       onClick={() =>
                         setSelected(isSelected ? null : { skill, status: "must-have" })
                       }
@@ -188,7 +239,7 @@ export function GapChipsCard({ analysis, jdText }: GapChipsCardProps) {
         {showMissing && (
           <div>
             <h3 className="text-[11px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">
-              Nice-to-Have ({analysis.missingNiceToHaves.length})
+              Nice-to-have skills ({analysis.missingNiceToHaves.length})
             </h3>
             <div className="mt-2 flex flex-wrap gap-1.5">
               {analysis.missingNiceToHaves.length > 0 ? (
@@ -198,6 +249,7 @@ export function GapChipsCard({ analysis, jdText }: GapChipsCardProps) {
                     <button
                       key={skill}
                       type="button"
+                      aria-label={`Inspect nice-to-have skill ${skill}`}
                       onClick={() =>
                         setSelected(isSelected ? null : { skill, status: "nice-to-have" })
                       }
@@ -219,7 +271,6 @@ export function GapChipsCard({ analysis, jdText }: GapChipsCardProps) {
         )}
       </div>
 
-      {/* Selected chip detail drawer */}
       {selected && (
         <div
           role="region"
@@ -235,6 +286,7 @@ export function GapChipsCard({ analysis, jdText }: GapChipsCardProps) {
             </span>
             <button
               type="button"
+              aria-label={`Close details for ${selected.skill}`}
               onClick={() => setSelected(null)}
               className="text-[11px] font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white"
             >
